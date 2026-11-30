@@ -36,6 +36,8 @@ spec:
             - "--disable-write"
             - "--enable-write-tools=update_dashboard"
             - "--usage-stats=disabled"
+            - "--allowed-hosts"
+            - "grafana-mcp.cyrostack.arpa,localhost,127.0.0.1"
 
           ports:
             - name: http

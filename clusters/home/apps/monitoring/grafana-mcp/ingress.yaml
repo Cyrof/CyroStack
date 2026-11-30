@@ -1,0 +1,24 @@
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: grafana-mcp
+  namespace: monitoring
+spec:
+  ingressClassName: traefik
+
+  tls:
+    - hosts:
+        - grafana-mcp.cyrostack.arpa
+      secretName: grafana-mcp-tls
+
+  rules:
+    - host: grafana-mcp.cyrostack.arpa
+      http:
+        paths:
+          - path: /mcp
+            pathType: Prefix
+            backend:
+              service:
+                name: grafana-mcp
+                port:
+                  number: 8000

@@ -1,0 +1,30 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: cyrostack-root-ca
+  namespace: cert-manager
+spec:
+  isCA: true
+  commonName: CyroStack Root CA
+  secretName: cyrostack-root-ca
+
+  duration: 87600h
+  renewBefore: 8760h
+
+  subject:
+    organizations:
+      - CyroStack
+
+  privateKey:
+    algorithm: RSA
+    size: 4096
+    rotationPolicy: Never
+
+  usages:
+    - cert sign
+    - crl sign
+
+  issuerRef:
+    name: cyrostack-selfsigned
+    kind: ClusterIssuer
+    group: cert-manager.io

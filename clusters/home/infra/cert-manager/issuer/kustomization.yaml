@@ -3,3 +3,6 @@ kind: Kustomization
 resources:
   - cluster-issuer.yaml
   - cloudflare-api-token.sops.yaml
+  - cyrostack-selfsigned.yaml
+  - cyrostack-root-ca.yaml
+  - cyrostack-ca-issuer.yaml

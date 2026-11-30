@@ -1,0 +1,28 @@
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: grafana-mcp-tls
+  namespace: monitoring
+spec:
+  secretName: grafana-mcp-tls
+
+  duration: 8760h
+  renewBefore: 720h
+
+  dnsNames:
+    - grafana-mcp.cyrostack.arpa
+
+  privateKey:
+    algorithm: RSA
+    size: 2048
+    rotationPolicy: Always
+
+  usages:
+    - digital signature
+    - key encipherment
+    - server auth
+
+  issuerRef:
+    name: cyrostack-ca-issuer
+    kind: ClusterIssuer
+    group: cert-manager.io

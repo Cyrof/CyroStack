@@ -43,7 +43,7 @@ spec:
     server:
       persistentVolume:
         enabled: true
-        existingClaim: prometheus-server-nfs
+        existingClaim: prometheus-server-nfs-v2
         size: 20Gi
 
       retention: 7d

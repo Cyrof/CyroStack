@@ -64,7 +64,7 @@ spec:
     persistence:
       enabled: true
       type: pvc
-      existingClaim: grafana-storage-nfs
+      existingClaim: grafana-storage-nfs-v2
       size: 5Gi
       accessModes:
         - ReadWriteOnce

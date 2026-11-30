@@ -1,31 +1,35 @@
 ---
 - name: Preflight validation
-  hosts: k3s_server:k3s_agent
+  hosts: cyrostack
   become: true
   gather_facts: true
   any_errors_fatal: true
 
   vars_files:
-    - vars/main.yaml
+    - "{{ playbook_dir }}/vars/main.yaml"
 
   roles:
     - preflight
 
-- name: Perform k3s master maintenance
-  hosts: k3s_server
+- name: Perform K3s master maintenance
+  hosts: server
   become: true
   gather_facts: true
   serial: 1
   any_errors_fatal: true
 
   vars_files:
-    - vars/main.yaml
+    - "{{ playbook_dir }}/vars/main.yaml"
+
+  vars:
+    k3s_service_name: k3s
+    k3s_is_server: true
 
   roles:
     - node_maintenance
 
 - name: Perform K3s worker maintenance
-  hosts: k3s_agents
+  hosts: agents
   become: true
   gather_facts: true
   serial: 1
@@ -33,7 +37,7 @@
   any_errors_fatal: true
 
   vars_files:
-    - vars/main.yaml
+    - "{{ playbook_dir }}/vars/main.yaml"
 
   vars:
     k3s_service_name: k3s-agent

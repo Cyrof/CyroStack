@@ -3,8 +3,8 @@
   ansible.builtin.assert:
     that:
       - perform_os_upgrade | bool or perform_k3s_upgrade | bool
-      - groups['k3s_server'] | length == 1
-      - ansible_os_family == "Debian"
+      - groups['server'] | length == 1
+      - ansible_facts['os_family'] == "Debian"
     fail_msg: >-
       Invalid maintenance configuration or unsupported
       operating system.
@@ -14,10 +14,11 @@
     that:
       - k3s_target_version | length > 0
       - k3s_target_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
-      - ansible_architecture in k3s_architecture_map
+      - k3s_architecture_map is defined
+      - ansible_facts['architecture'] in k3s_architecture_map
     fail_msg: >-
-      A valid K3s target version and supported CPU
-      architecture are required.
+      A valid K3s target version, architecture mapping
+      and supported CPU architecture are required.
   when: perform_k3s_upgrade | bool
 
 - name: Check installed K3s binary
@@ -83,7 +84,7 @@
 - name: Verify requested K3s release is available
   ansible.builtin.uri:
     url: >-
-      {{ k3s_release_url }}/{{ k3s_target_version }}/{{ k3s_architecture_map[ansible_architecture].checksum }}
+      {{ k3s_release_url }}/{{ k3s_target_version }}/{{ k3s_architecture_map[ansible_facts['architecture']].checksum }}
     method: GET
     status_code: 200
     follow_redirects: all
@@ -147,8 +148,8 @@
   ansible.builtin.debug:
     msg:
       - "Node: {{ inventory_hostname }}"
-      - "Operating system: {{ ansible_distribution }} {{ ansible_distribution_version }}"
-      - "Architecture: {{ ansible_architecture }}"
+      - "Operating system: {{ ansible_facts['distribution'] }} {{ ansible_facts['distribution_version'] }}"
+      - "Architecture: {{ ansible_facts['architecture'] }}"
       - "Current K3s version: {{ preflight_k3s_current_version }}"
       - "OS upgrade enabled: {{ perform_os_upgrade | bool }}"
       - "K3s upgrade enabled: {{ perform_k3s_upgrade | bool }}"

@@ -24,8 +24,8 @@ This playbook uses the existing global inventory:
 
 Required inventory groups:
 
-- k3s_server
-- k3s_agents
+- server
+- agents
 
 No additional inventory is required.
 
@@ -57,7 +57,7 @@ Execute all commands from the repository root.
 
 ```bash
 ansible -i ansible/hosts \
-  'k3s_server:k3s_agents' \
+  'cyrostack' \
   -m ping
 ```
 
@@ -118,7 +118,7 @@ ansible-playbook -i ansible/hosts \
 ```bash
 ansible-playbook -i ansible/hosts \
   ansible/k3s-maintenance/playbook.yml \
-  --limit k3s_server
+  --limit server
 ```
 
 ### Perform OS maintenance on all workers
@@ -126,7 +126,7 @@ ansible-playbook -i ansible/hosts \
 ```bash
 ansible-playbook -i ansible/hosts \
   ansible/k3s-maintenance/playbook.yml \
-  --limit k3s_agents
+  --limit agents
 ```
 
 ### Perform OS maintenance on a specific worker

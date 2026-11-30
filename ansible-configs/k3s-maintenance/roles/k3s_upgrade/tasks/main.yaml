@@ -18,7 +18,7 @@
       - "Node: {{ inventory_hostname }}"
       - "Current version: {{ k3s_upgrade_installed_version_value }}"
       - "Target version: {{ k3s_target_version }}"
-      - "Architecture: {{ ansible_architecture }}"
+      - "Architecture: {{ ansible_facts['architecture'] }}"
 
 - name: Perform K3s binary upgrade
   when: k3s_upgrade_installed_version_value != k3s_target_version
@@ -30,9 +30,9 @@
     - name: Set architecture-specific release artifacts
       ansible.builtin.set_fact:
         k3s_upgrade_release_binary: >-
-          {{ k3s_architecture_map[ansible_architecture].binary }}
+          {{ k3s_architecture_map[ansible_facts['architecture']].binary }}
         k3s_upgrade_release_checksum: >-
-          {{ k3s_architecture_map[ansible_architecture].checksum }}
+          {{ k3s_architecture_map[ansible_facts['architecture']].checksum }}
 
     - name: Create K3s download directory
       ansible.builtin.file:

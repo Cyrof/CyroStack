@@ -1,0 +1,55 @@
+---
+# Maintenance options
+perform_os_upgrade: true
+perform_k3s_upgrade: false
+
+# K3s configuration
+k3s_target_version: ""
+
+k3s_binary_path: /usr/local/bin/k3s
+k3s_kubeconfig_path: /etc/rancher/k3s/k3s.yaml
+
+k3s_master_host: "{{ groups['k3s_server'][0] }}"
+
+k3s_release_url: "https://github.com/k3s-io/k3s/releases/download"
+
+k3s_download_dir: /var/tmp/k3s-upgrade
+k3s_backup_dir: /var/backups/k3s
+
+k3s_architecture_map:
+  x86_64:
+    binary: k3s
+    checksum: sha256sum-amd64.txt
+
+  aarch64:
+    binary: k3s-arm64
+    checksum: sha256sum-arm64.txt
+
+  armv71:
+    binary: k3s-armhf
+    checksum: sha256sum-arm.txt
+
+# OS upgrade configuration
+os_autoremove: false
+os_autoclean: true
+
+os_reboot_if_required: true
+os_force_reboot: false
+os_reboot_timeout: 600
+
+apt_lock_timeout: 300
+
+# Kubernetes maintenance configuration
+drain_workers: true
+drain_master: false
+drain_delete_emptydir_data: false
+
+drain_timeout: 300
+node_ready_timeout: 600
+
+k3s_api_retries: 60
+k3s_api_retry_delay: 10
+
+# Defaults to Ansible inventory hostname
+# Override per host if Kubernetes node name differs
+k3s_node_name: "{{ inventory_hostname }}"

@@ -1,0 +1,155 @@
+---
+- name: Validate maintenance configuration
+  ansible.builtin.assert:
+    that:
+      - perform_os_upgrade | bool or perform_k3s_upgrade | bool
+      - groups['k3s_server'] | length == 1
+      - ansible_os_family == "Debian"
+    fail_msg: >-
+      Invalid maintenance configuration or unsupported
+      operating system.
+
+- name: Validate K3s target version
+  ansible.builtin.assert:
+    that:
+      - k3s_target_version | length > 0
+      - k3s_target_version is match('^v[0-9]+\.[0-9]+\.[0-9]+\+k3s[0-9]+$')
+      - ansible_architecture in k3s_architecture_map
+    fail_msg: >-
+      A valid K3s target version and supported CPU
+      architecture are required.
+  when: perform_k3s_upgrade | bool
+
+- name: Check installed K3s binary
+  ansible.builtin.stat:
+    path: "{{ k3s_binary_path }}"
+  register: preflight_k3s_binary_stat
+
+- name: Validate installed K3s binary
+  ansible.builtin.assert:
+    that:
+      - preflight_k3s_binary_stat.stat.exists
+      - preflight_k3s_binary_stat.stat.isreg
+      - preflight_k3s_binary_stat.stat.executable
+    fail_msg: "K3s binary not found on {{ inventory_hostname }}."
+
+- name: Retrieve installed K3s version
+  ansible.builtin.command:
+    argv:
+      - "{{ k3s_binary_path }}"
+      - --version
+  register: preflight_k3s_version_output
+  changed_when: false
+
+- name: Set current K3s version
+  ansible.builtin.set_fact:
+    preflight_k3s_current_version: "{{ preflight_k3s_version_output.stdout.split()[2] }}"
+
+- name: Extract current K3s version components
+  ansible.builtin.set_fact:
+    preflight_k3s_current_version_parts: >-
+      {{
+        preflight_k3s_current_version
+        | regex_findall('[0-9]+')
+        | map('int')
+        | list
+      }}
+
+- name: Extract target K3s version components
+  ansible.builtin.set_fact:
+    preflight_k3s_target_version_parts: >-
+      {{
+        k3s_target_version
+        | regex_findall('[0-9]+')
+        | map('int')
+        | list
+      }}
+  when: perform_k3s_upgrade | bool
+
+- name: Validate K3s upgrade path
+  ansible.builtin.assert:
+    that:
+      - preflight_k3s_target_version_parts[0] == preflight_k3s_current_version_parts[0]
+      - preflight_k3s_target_version_parts[1] >= preflight_k3s_current_version_parts[1]
+      - preflight_k3s_target_version_parts[1] <= (preflight_k3s_current_version_parts[1] + 1)
+      - preflight_k3s_target_version_parts >= preflight_k3s_current_version_parts
+    fail_msg: >-
+      Downgrades and skipping Kubernetes minor versions
+      are not supported by this playbook.
+      Current: {{ preflight_k3s_current_version }}
+      Target: {{ k3s_target_version }}
+  when: perform_k3s_upgrade | bool
+
+- name: Verify requested K3s release is available
+  ansible.builtin.uri:
+    url: >-
+      {{ k3s_release_url }}/{{ k3s_target_version }}/{{ k3s_architecture_map[ansible_architecture].checksum }}
+    method: GET
+    status_code: 200
+    follow_redirects: all
+  changed_when: false
+  when: perform_k3s_upgrade | bool
+
+- name: Check Kubernetes API readiness
+  ansible.builtin.command:
+    argv:
+      - "{{ k3s_binary_path }}"
+      - kubectl
+      - "--kubeconfig={{ k3s_kubeconfig_path }}"
+      - get
+      - "--raw=/readyz"
+  delegate_to: "{{ k3s_master_host }}"
+  run_once: true
+  register: preflight_k3s_api_status
+  changed_when: false
+  failed_when: >-
+    preflight_k3s_api_status.rc != 0 or
+    preflight_k3s_api_status.stdout | trim != 'ok'
+
+- name: Retrieve Kubernetes node information
+  ansible.builtin.command:
+    argv:
+      - "{{ k3s_binary_path }}"
+      - kubectl
+      - "--kubeconfig={{ k3s_kubeconfig_path }}"
+      - get
+      - node
+      - "{{ k3s_node_name }}"
+      - -o
+      - json
+  delegate_to: "{{ k3s_master_host }}"
+  register: preflight_k3s_node_information
+  changed_when: false
+
+- name: Validate Kubernetes node readiness
+  ansible.builtin.assert:
+    that:
+      - >-
+        (
+          (preflight_k3s_node_information.stdout | from_json)
+          .status.conditions
+          | selectattr('type', 'equalto', 'Ready')
+          | map(attribute='status')
+          | first
+        ) == 'True'
+      - >-
+        not (
+          (preflight_k3s_node_information.stdout | from_json)
+          .spec.unschedulable
+          | default(false)
+          | bool
+        )
+    fail_msg: >-
+      Kubernetes node {{ k3s_node_name }} is not Ready
+      or is already cordoned.
+
+- name: Display preflight results
+  ansible.builtin.debug:
+    msg:
+      - "Node: {{ inventory_hostname }}"
+      - "Operating system: {{ ansible_distribution }} {{ ansible_distribution_version }}"
+      - "Architecture: {{ ansible_architecture }}"
+      - "Current K3s version: {{ preflight_k3s_current_version }}"
+      - "OS upgrade enabled: {{ perform_os_upgrade | bool }}"
+      - "K3s upgrade enabled: {{ perform_k3s_upgrade | bool }}"
+      - "Preflight validation passed."

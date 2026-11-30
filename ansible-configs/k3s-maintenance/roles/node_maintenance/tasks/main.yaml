@@ -1,0 +1,198 @@
+---
+- name: Display maintenance information
+  ansible.builtin.debug:
+    msg:
+      - "Starting maintenance on {{ inventory_hostname }}"
+      - "Kubernetes node: {{ k3s_node_name }}"
+      - "K3s service: {{ k3s_service_name }}"
+      - "Control plane: {{ k3s_is_server | bool }}"
+
+- name: Determine whether node should be drained
+  ansible.builtin.set_fact:
+    node_maintenance_drain_enabled: >-
+      {{
+        (k3s_is_server | bool and drain_master | bool)
+        or
+        (not (k3s_is_server | bool) and drain_workers | bool)
+      }}
+
+- name: Perform node maintenance
+  block:
+    # ========================================================
+    # Cordon and drain
+    # ========================================================
+
+    - name: Cordon Kubernetes node
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - cordon
+          - "{{ k3s_node_name }}"
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_cordon_result
+      changed_when: "'already cordoned' not in node_maintenance_cordon_result.stdout"
+      when: node_maintenance_drain_enabled | bool
+
+    - name: Drain Kubernetes node
+      ansible.builtin.command:
+        argv: >-
+          {{
+            [
+              k3s_binary_path,
+              'kubectl',
+              '--kubeconfig=' ~ k3s_kubeconfig_path,
+              'drain',
+              k3s_node_name,
+              '--ignore-daemonsets',
+              '--timeout=' ~ (drain_timeout | string) ~ 's'
+            ]
+            +
+            (
+              ['--delete-emptydir-data']
+              if drain_delete_emptydir_data | bool
+              else []
+            )
+          }}
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_drain_result
+      changed_when: >-
+        'evicting pod' in node_maintenance_drain_result.stdout
+        or
+        'pod evicted' in node_maintenance_drain_result.stdout
+        or
+        'pod deleted' in node_maintenance_drain_result.stdout
+      when: node_maintenance_drain_enabled | bool
+
+    # ========================================================
+    # Operating system upgrade
+    # ========================================================
+
+    - name: Perform operating system upgrade
+      ansible.builtin.include_role:
+        name: os_upgrade
+      when: perform_os_upgrade | bool
+
+    # ========================================================
+    # Kubernetes upgrade
+    # ========================================================
+
+    - name: Perform K3s upgrade
+      ansible.builtin.include_role:
+        name: k3s_upgrade
+      when: perform_k3s_upgrade | bool
+
+    # ========================================================
+    # Post-maintenance validation
+    # ========================================================
+
+    - name: Ensure K3s service is running
+      ansible.builtin.systemd:
+        name: "{{ k3s_service_name }}"
+        state: started
+        enabled: true
+
+    - name: Wait for Kubernetes API to become ready
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - get
+          - "--raw=/readyz"
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_api_ready
+      changed_when: false
+      retries: "{{ k3s_api_retries }}"
+      delay: "{{ k3s_api_retry_delay }}"
+      until:
+        - node_maintenance_api_ready.rc == 0
+        - node_maintenance_api_ready.stdout | trim == 'ok'
+
+    - name: Wait for Kubernetes node to become Ready
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - wait
+          - "--for=condition=Ready"
+          - "node/{{ k3s_node_name }}"
+          - "--timeout={{ node_ready_timeout }}s"
+      delegate_to: "{{ k3s_master_host }}"
+      changed_when: false
+
+    - name: Verify Kubernetes node reports target version
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - get
+          - node
+          - "{{ k3s_node_name }}"
+          - "-o=jsonpath={.status.nodeInfo.kubeletVersion}"
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_running_version
+      changed_when: false
+      retries: 30
+      delay: 10
+      until:
+        - node_maintenance_running_version.rc == 0
+        - node_maintenance_running_version.stdout | trim == k3s_target_version
+      when: perform_k3s_upgrade | bool
+
+    # ========================================================
+    # Return node to service
+    # ========================================================
+
+    - name: Uncordon Kubernetes node
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - uncordon
+          - "{{ k3s_node_name }}"
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_uncordon_result
+      changed_when: "'already uncordoned' not in node_maintenance_uncordon_result.stdout"
+      when: node_maintenance_drain_enabled | bool
+
+    - name: Retrieve post-maintenance node status
+      ansible.builtin.command:
+        argv:
+          - "{{ k3s_binary_path }}"
+          - kubectl
+          - "--kubeconfig={{ k3s_kubeconfig_path }}"
+          - get
+          - node
+          - "{{ k3s_node_name }}"
+          - -o
+          - wide
+      delegate_to: "{{ k3s_master_host }}"
+      register: node_maintenance_node_status
+      changed_when: false
+
+    - name: Display post-maintenance node status
+      ansible.builtin.debug:
+        var: node_maintenance_node_status.stdout_lines
+
+    - name: Display maintenance completion
+      ansible.builtin.debug:
+        msg: "Maintenance completed on {{ inventory_hostname }}."
+
+  rescue:
+    - name: Report maintenance failure
+      ansible.builtin.debug:
+        msg:
+          - "Maintenance failed on {{ inventory_hostname }}."
+          - "Failed task: {{ ansible_failed_task.name }}"
+          - "The node may remain cordoned."
+          - "Manual investigation is required."
+          - "Subsequent node maintenance will be halted."
+
+    - name: Halt maintenance
+      ansible.builtin.fail:
+        msg: "Maintenance failed on {{ inventory_hostname }}."

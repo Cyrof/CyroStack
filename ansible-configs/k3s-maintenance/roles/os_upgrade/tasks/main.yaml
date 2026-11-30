@@ -1,0 +1,103 @@
+---
+- name: Retrieve current kernel version
+  ansible.builtin.command:
+    cmd: uname -r
+  register: os_upgrade_kernel_version_before
+  changed_when: false
+
+- name: Retrieve system uptime
+  ansible.builtin.command:
+    cmd: uptime -p
+  register: os_upgrade_uptime_before
+  changed_when: false
+
+- name: Update APT package cache
+  ansible.builtin.apt:
+    update_cache: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+    update_cache_retries: 5
+
+- name: Perform full system package upgrade
+  ansible.builtin.apt:
+    upgrade: dist
+    force_apt_get: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+    autoremove: false
+  environment:
+    DEBIAN_FRONTEND: noninteractive
+  register: os_upgrade_result
+
+- name: Display OS upgrade results
+  ansible.builtin.debug:
+    var: os_upgrade_result.stdout_lines
+  when: os_upgrade_result.stdout_lines is defined
+
+- name: Remove unused packages
+  ansible.builtin.apt:
+    autoremove: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+  when: os_autoremove | bool
+
+- name: Clean obsolete APT package cache
+  ansible.builtin.apt:
+    autoclean: true
+    lock_timeout: "{{ apt_lock_timeout }}"
+  when: os_autoclean | bool
+
+- name: Check whether reboot is required
+  ansible.builtin.stat:
+    path: /var/run/reboot-required
+  register: os_upgrade_reboot_required
+
+- name: Display reboot requirement
+  ansible.builtin.debug:
+    msg: >-
+      Reboot required on {{ inventory_hostname }}:
+      {{ os_upgrade_reboot_required.stat.exists }}
+
+- name: Reboot node
+  ansible.builtin.reboot:
+    msg: "Reboot initiated by CyroStack maintenance playbook."
+    reboot_timeout: "{{ os_reboot_timeout }}"
+    connect_timeout: 10
+    post_reboot_delay: 30
+    test_command: uptime
+  register: os_upgrade_reboot_result
+  when: >-
+    os_force_reboot | bool
+    or
+    (
+      os_reboot_if_required | bool
+      and os_upgrade_reboot_required.stat.exists
+    )
+
+- name: Warn if required reboot was skipped
+  ansible.builtin.debug:
+    msg: "WARNING: {{ inventory_hostname }} requires a reboot."
+  when:
+    - os_upgrade_reboot_required.stat.exists
+    - not (os_reboot_if_required | bool)
+    - not (os_force_reboot | bool)
+
+- name: Retrieve kernel version after maintenance
+  ansible.builtin.command:
+    cmd: uname -r
+  register: os_upgrade_kernel_version_after
+  changed_when: false
+
+- name: Retrieve uptime after maintenance
+  ansible.builtin.command:
+    cmd: uptime -p
+  register: os_upgrade_uptime_after
+  changed_when: false
+
+- name: Display OS maintenance summary
+  ansible.builtin.debug:
+    msg:
+      - "Node: {{ inventory_hostname }}"
+      - "Kernel before: {{ os_upgrade_kernel_version_before.stdout }}"
+      - "Kernel after: {{ os_upgrade_kernel_version_after.stdout }}"
+      - "Uptime before: {{ os_upgrade_uptime_before.stdout }}"
+      - "Uptime after: {{ os_upgrade_uptime_after.stdout }}"
+      - "Packages changed: {{ os_upgrade_result.changed }}"
+      - "Node rebooted: {{ os_upgrade_reboot_result.rebooted | default(false) }}"

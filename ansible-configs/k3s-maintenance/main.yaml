@@ -1,0 +1,43 @@
+---
+- name: Preflight validation
+  hosts: k3s_server:k3s_agent
+  become: true
+  gather_facts: true
+  any_errors_fatal: true
+
+  vars_files:
+    - vars/main.yaml
+
+  roles:
+    - preflight
+
+- name: Perform k3s master maintenance
+  hosts: k3s_server
+  become: true
+  gather_facts: true
+  serial: 1
+  any_errors_fatal: true
+
+  vars_files:
+    - vars/main.yaml
+
+  roles:
+    - node_maintenance
+
+- name: Perform K3s worker maintenance
+  hosts: k3s_agents
+  become: true
+  gather_facts: true
+  serial: 1
+  order: inventory
+  any_errors_fatal: true
+
+  vars_files:
+    - vars/main.yaml
+
+  vars:
+    k3s_service_name: k3s-agent
+    k3s_is_server: false
+
+  roles:
+    - node_maintenance

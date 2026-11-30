@@ -30,6 +30,8 @@ spec:
             - "streamable-http"
             - "--address"
             - "0.0.0.0:8000"
+            - "--healthz-address"
+            - "0.0.0.0:8080"
             - "--enabled-tools=search,dashboard,datasource,prometheus,loki,folder"
             - "--disable-write"
             - "--enable-write-tools=update_dashboard"
@@ -40,9 +42,16 @@ spec:
               containerPort: 8000
               protocol: TCP
 
+            - name: health
+              containerPort: 8080
+              protocol: TCP
+
           env:
             - name: GRAFANA_URL
               value: http://grafana.monitoring.svc.cluster.local
+
+            - name: GRAFANA_ORG_ID
+              value: "1"
 
             - name: GRAFANA_SERVICE_ACCOUNT_TOKEN
               valueFrom:
@@ -67,16 +76,20 @@ spec:
           readinessProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: health
             initialDelaySeconds: 5
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
 
           livenessProbe:
             httpGet:
               path: /healthz
-              port: http
+              port: health
             initialDelaySeconds: 10
             periodSeconds: 30
+            timeoutSeconds: 3
+            failureThreshold: 3
 
           securityContext:
             allowPrivilegeEscalation: false

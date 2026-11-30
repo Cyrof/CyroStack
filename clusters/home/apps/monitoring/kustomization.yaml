@@ -4,6 +4,7 @@ resources:
   - namespace.yaml
   - prometheus
   - grafana
+  - grafana-mcp
   - blackbox-exporter
   - loki
   - alloy

@@ -4,6 +4,7 @@ namespace: folio
 resources:
   - namespace.yaml
   - secret.sops.yaml
+  - secret-knfolio-metrics.sops.yaml
   - helmrelease.yaml
 
 configMapGenerator:

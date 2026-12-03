@@ -33,3 +33,24 @@ extraScrapeConfigs: |
       - source_labels: [__meta_kubernetes_pod_name]
         action: keep
         regex: "source-controller-.*|kustomize-controller-.*|helm-controller-.*|notification-controller-.*"
+
+  # ============================
+  # KN Folio
+  # ============================
+  - job_name: "knfolio"
+    metrics_path: /metrics
+    authorization:
+      credentials_file: /etc/prometheus/knfolio/token
+    kubernetes_sd_configs:
+      - role: pod
+        namespaces:
+          names:
+            - folio
+    relabel_configs:
+      - source_labels:
+          - __meta_kubernetes_pod_label_app
+          - __meta_kubernetes_pod_container_name
+          - __meta_kubernetes_pod_container_port_number
+          - __meta_kubernetes_pod_ready
+        action: keep
+        regex: "knfolio;fullstack;3000;true"

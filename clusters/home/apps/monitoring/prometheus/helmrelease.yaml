@@ -41,6 +41,11 @@ spec:
       enabled: true
 
     server:
+      extraSecretMounts:
+        - name: knfolio-metrics
+          secretName: knfolio-metrics
+          mountPath: /etc/prometheus/knfolio
+          readOnly: true
       persistentVolume:
         enabled: true
         existingClaim: prometheus-server-nfs-v2

@@ -3,7 +3,7 @@ fullnameOverride: "knfolio"
 
 image:
   repository: ghcr.io/cyrof/kn-folio
-  tag: v0.2.0
+  tag: v0.3.0
   pullPolicy: Always
 
 replicaCount: 2
@@ -28,3 +28,7 @@ ingress:
 existingSecret:
   enabled: true
   name: knfolio-resend-secrets
+
+# Optional Secret in the release namespace with the key METRICS_TOKEN.
+metrics:
+  secretName: knfolio-metrics

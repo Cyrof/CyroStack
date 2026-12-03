@@ -41,6 +41,14 @@ spec:
                 secretKeyRef:
                   name: {{ .Values.existingSecret.name }}
                   key: RECIPIENT_EMAIL
+            {{- with .Values.metrics.secretName }}
+            - name: METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ . | quote }}
+                  key: METRICS_TOKEN
+                  optional: true
+            {{- end }}
           readinessProbe:
             httpGet:
               path: /
